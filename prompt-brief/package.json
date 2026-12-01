@@ -1,0 +1,14 @@
+{
+  "name": "@local/prompt-brief",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Proposes plans and the decisions behind a vague generation task, then composes a prompt from what you chose.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "brief.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

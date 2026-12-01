@@ -1,0 +1,3 @@
+- insert:
+    - id: tool-stats
+      name: '@local/tool-stats'

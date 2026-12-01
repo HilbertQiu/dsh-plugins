@@ -1,0 +1,18 @@
+# GitHub's hosted MCP server. Nothing runs locally: the client only opens an
+# HTTPS stream to GitHub's endpoint.
+#
+# The Authorization header intentionally holds a placeholder — the real PAT is
+# supplied by an override row in the profile patch, which lives outside this
+# git repository. See the delivery notes for the exact block.
+- insert:
+    - id: github-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: github
+        transport: streamable-http
+        url: https://api.githubcopilot.com/mcp/
+        headers:
+          Authorization: 'Bearer <PASTE_PAT_IN_PROFILE_PATCH>'
+          X-MCP-Readonly: 'true'
+          X-MCP-Lockdown: 'true'
+        failOnStartupError: true

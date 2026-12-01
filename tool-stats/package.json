@@ -1,0 +1,16 @@
+{
+  "name": "@local/tool-stats",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Per-tool call counts, error rates, and durations folded from stored session logs.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "aggregate.js", "scan.js", "cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  }
+}

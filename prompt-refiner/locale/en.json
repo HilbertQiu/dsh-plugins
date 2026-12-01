@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt Refiner",
+    "description": "Proposes anchored replacements that make a vague request explicit, then applies only the ones you approve — it cannot add requirements of its own."
+  }
+}

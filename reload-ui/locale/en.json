@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Reload Interface",
+    "description": "Adds a reload button at the sidebar foot that refreshes the Web interface without restarting the Host."
+  }
+}

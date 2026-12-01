@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub (read-only)",
+    "description": "Connects GitHub's hosted MCP server in read-only lockdown mode, so the agent can read public repositories, issues, and pull requests without running any local code."
+  }
+}

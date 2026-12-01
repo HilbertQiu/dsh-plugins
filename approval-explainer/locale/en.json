@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Approval Explainer",
+    "description": "Turns a pending approval into one plain sentence: what the call does, how risky it is, and the exact arguments only when you ask for them."
+  }
+}

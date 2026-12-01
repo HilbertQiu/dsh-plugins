@@ -1,0 +1,3 @@
+- insert:
+    - id: prompt-brief
+      name: '@local/prompt-brief'

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool Statistics",
+    "description": "Adds a tool_stats tool that ranks tools by call count and reports error rates and durations from stored sessions."
+  }
+}

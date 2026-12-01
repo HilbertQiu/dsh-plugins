@@ -1,0 +1,11 @@
+# Reviews `mcp__github__*` results before the model sees them.
+#
+# mode: suspicious (default) — signatures first, judge only on a hit
+#       always              — judge every GitHub result
+#       off                 — register nothing
+- insert:
+    - id: github-sentinel
+      name: '@local/github-sentinel'
+      config:
+        mode: suspicious
+        judgeMaxChars: 8000

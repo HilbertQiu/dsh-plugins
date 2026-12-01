@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cost Meter",
+    "description": "Bills each request at the peak or off-peak rate it actually happened in."
+  }
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Cost meter">
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#247bbf" stroke-width="4"/>
+  <path d="M32 18v28M41 24c0-3.3-4-6-9-6s-9 2.4-9 5.6c0 8.4 18 4.6 18 12.8 0 3.2-4 5.6-9 5.6s-9-2.7-9-6"
+        fill="none" stroke="#247bbf" stroke-width="4" stroke-linecap="round"/>
+</svg>

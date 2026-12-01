@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub Sentinel",
+    "description": "Reviews every GitHub tool result for prompt injection before the model reads it: cheap signatures first, then one narrow model call that can withhold the content."
+  }
+}

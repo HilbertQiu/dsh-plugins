@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitHub（只读）",
+    "description": "接入 GitHub 托管的 MCP 服务，只读 + Lockdown 模式，可读公开仓库、issue 和 PR，本地不运行任何代码。"
+  }
+}
