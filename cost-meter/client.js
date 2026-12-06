@@ -209,6 +209,7 @@ window.__ModuleLoader__.load({
       'estimateNote': 'Each request is billed at the window it happened in. History from before the panel opened is priced at the current window.',
       'ledgerNote': 'Taken from the local cost report, billed per real window.',
       'closeHint': 'click anywhere to close',
+      'turnCost': 'this turn',
     }
     const ZH = {
       'title': '本次会话费用',
@@ -226,6 +227,7 @@ window.__ModuleLoader__.load({
       'estimateNote': '按每次请求发生时刻计价；面板打开前的历史按当前时段折算。',
       'ledgerNote': '数字取自本机花费报告（按真实时段计费）。',
       'closeHint': '点击任意处收起',
+      'turnCost': '本轮',
     }
 
     const CSS = `
@@ -256,6 +258,17 @@ window.__ModuleLoader__.load({
 .dsh-cm-panel{cursor:pointer}
 .dsh-cm-missing{cursor:default;opacity:.65;color:var(--dsw-alias-state-warn-primary);
   border-color:var(--dsw-alias-state-warn-primary)}
+.dsh-cm-turn{display:inline-flex;align-items:center;gap:4px;padding:0 3px;border:0;background:transparent;
+  color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;
+  cursor:default;user-select:none;white-space:nowrap;order:1}
+.dsh-cm-turn:hover{color:var(--dsw-alias-label-primary)}
+.dsh-cm-turn-label{opacity:.72}
+/* Slot entries land just after the copy button, but the row is a flex container, so
+   flex order decides the visual position: the icon cluster keeps 0, the chip takes 1,
+   and the shipped usage+clock group takes 2 — reading 分支 | 本轮 | 用量 | 时间.
+   Scoped with :has to the row holding this chip, so no other row is touched, and if
+   that group ever stops matching the chip simply sits back among the icons. */
+div:has(> .dsh-cm-turn) > span[class*="endInfo"]{order:2}
 `
 
     /**
@@ -447,11 +460,125 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * Per-turn price rendered inside the shipped action row (copy / like / branch /
+     * usage / time), so it reads as one of the turn's own facts.
+     *
+     * That row is served by `conversation.chat.assistant-actions`, which hands each
+     * entry only the durable message id. The usage the runtime already derived for
+     * the turn — uncached input / cache read / cache write / output plus the instant
+     * it settled — hangs on the turn's shipped `turn-tail` entry, so the id is
+     * resolved back to its turn through the chat snapshot.
+     *
+     * Everything is defensive: unknown message, missing entry, a host build without
+     * that key, or a turn with no usage renders nothing instead of throwing, because
+     * a throw inside a slot takes the whole conversation view down.
+     */
+    /** message id → turn-tail entry; rebuilt whenever the snapshot's turn map changes. */
+    const tailIndexes = new WeakMap()
+    const tailIndexFor = (turns) => {
+      if (!turns || typeof turns.values !== 'function') return null
+      const cached = tailIndexes.get(turns)
+      if (cached) return cached
+      const index = new Map()
+      for (const turn of turns.values()) {
+        const box = turn && turn.data
+        const entry = box && typeof box.get === 'function' ? box.get('turn-tail') : null
+        const finalNode = entry && entry.closing && entry.closing.finalNode
+        const id = finalNode && finalNode.messageId
+        if (id) index.set(id, entry)
+      }
+      tailIndexes.set(turns, index)
+      return index
+    }
+
+    const createTurnCost = (t) => {
+      // The render body never runs outside this guard: an exception thrown from a
+      // slot component unmounts the conversation view, so any surprise degrades to
+      // "no chip" instead of "no chat".
+      return function TurnCost(props) {
+        try {
+          return renderTurnCost(h, t, props)
+        } catch {
+          return null
+        }
+      }
+    }
+
+    const renderTurnCost = (h, t, props) => {
+      const messageId = props && props.messageId
+      const useChat = props && props.useChat
+      if (!messageId || typeof useChat !== 'function') return null
+      const data = useChat((snapshot) => {
+        const timeline = snapshot && snapshot.timeline
+        const index = tailIndexFor(timeline && timeline.turns)
+        return index ? index.get(messageId) || null : null
+      })
+      if (!data) return null
+      const usage = data.tokenUsage
+      if (!usage) return null
+
+      const totals = {
+        input: usage.inputTokens || 0,
+        cacheRead: usage.cacheReadTokens || 0,
+        cacheWrite: usage.cacheWriteTokens || 0,
+        output: usage.outputTokens || 0,
+      }
+      if (totals.input + totals.cacheRead + totals.cacheWrite + totals.output === 0) return null
+
+      // The route that actually served the turn wins; the session's selection is
+      // only a fallback for hosts that omit it.
+      let model = null
+      try {
+        const routes = usage.routes
+        if (Array.isArray(routes) && routes.length) model = routes[routes.length - 1].model || null
+      } catch {
+        model = null
+      }
+      if (!model) {
+        const useProjection = props && props.useProjection
+        const selection = useProjection ? useProjection('modelSelection') : undefined
+        const selected = selection && (selection.lastUsed || selection.next)
+        model = (selected && selected.model) || PRICING.fallbackModel
+      }
+      const price = priceFor(model)
+      if (!price) return null
+
+      const at = typeof data.time === 'number' ? data.time : Date.now()
+      const peak = isPeakAt(at)
+      const rate = peak ? price.peak : price.offPeak
+      const part = (count, unit) => (count * (unit || 0)) / 1e6
+      const total = part(totals.input, rate.input) + part(totals.cacheRead, rate.cacheRead)
+        + part(totals.cacheWrite, rate.cacheWrite) + part(totals.output, rate.output)
+
+      const aria = t('turnCost') + ' ' + money(total) + ' · ' + model + ' · '
+        + (peak ? t('peak') : t('offPeak')) + ' · '
+        + t('input') + ' ' + exact(totals.input) + ' · '
+        + t('cacheRead') + ' ' + exact(totals.cacheRead) + ' · '
+        + t('output') + ' ' + exact(totals.output)
+
+      return h('span', {
+        className: 'dsh-cm-turn',
+        title: aria,
+        'aria-label': aria,
+      },
+        h('span', { className: 'dsh-cm-turn-label' }, t('turnCost')),
+        money(total))
+    }
+
+
     return {
       inject: ['slots'],
       apply(ctx) {
         const t = bind(ctx)
         const Meter = createMeter(t)
+        const TurnCost = createTurnCost(t)
+        ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+          name: 'conversation.chat.assistant-actions',
+          id: 'cost-meter',
+          order: 20,
+          label: () => t('turnCost'),
+        }, TurnCost))
         ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',
           id: 'cost',
