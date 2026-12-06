@@ -100,6 +100,7 @@ const sandbox = {
   JSON,
   Set,
   Map,
+  WeakMap,
 };
 sandbox.globalThis = sandbox;
 try { script.runInNewContext(sandbox); check('顶层执行', true) }
@@ -111,11 +112,15 @@ check('模块导出 factory', Boolean(captured && typeof captured.factory === 'f
 // ---------- 3. factory() ----------
 const React = makeReact();
 let component = null;
+const registered = {};
 const ctx = {
   get: () => null,
   slots: {
     inject: (_name, cb) => cb(),
-    register: (_slot, Component) => { component = Component },
+    register: (options, Component) => {
+      registered[options && options.name] = Component;
+      if (options && options.name === 'conversation.composer.dock') component = Component;
+    },
   },
 };
 
@@ -131,6 +136,7 @@ try {
 check('返回 apply', typeof mod.apply === 'function');
 try { mod.apply(ctx); check('apply() 注册组件', typeof component === 'function') }
 catch (e) { check('apply() 注册组件', false, e.message); process.exit(1) }
+check('注册了消息操作行槽位', typeof registered['conversation.chat.assistant-actions'] === 'function');
 
 // ---------- 4. 组件渲染 ----------
 const usage = { uncachedInputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -186,7 +192,7 @@ delete require.cache[require.resolve(__filename)];
 let comp2 = null;
 const mod2 = (() => {
   let cap = null;
-  const sandbox2 = { window: { __ModuleLoader__: { load: (d) => { cap = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map };
+  const sandbox2 = { window: { __ModuleLoader__: { load: (d) => { cap = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map, WeakMap };
   sandbox2.globalThis = sandbox2;
   new vm.Script(code, { filename: file }).runInNewContext(sandbox2);
   return cap.factory((n) => { if (n === 'react') return fresh; throw new Error('unexpected require: ' + n) });
@@ -205,7 +211,7 @@ const fresh2 = makeReact();
 let comp3 = null;
 const mod3 = (() => {
   let cap = null;
-  const sandbox3 = { window: { __ModuleLoader__: { load: (d) => { cap = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map };
+  const sandbox3 = { window: { __ModuleLoader__: { load: (d) => { cap = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map, WeakMap };
   sandbox3.globalThis = sandbox3;
   new vm.Script(code, { filename: file }).runInNewContext(sandbox3);
   return cap.factory((n) => { if (n === 'react') return fresh2; throw new Error('unexpected require: ' + n) });
@@ -217,12 +223,68 @@ fresh2.__reset();
 const t3 = comp3b({ useProjection: (k) => (k === 'tokenUsage' ? u3 : { lastUsed: { model: 'deepseek-flash' } }) });
 check('补班 10/10 按高峰 ¥2.00', pillAmount(t3) === '¥2.00', pillAmount(t3));
 
+// ---------- 4h 消息操作行里的本轮费用 ----------
+// 槽位只给 messageId，插件用 useChat 快照把 id 找回它那一轮的 turn-tail 条目。
+const TurnCost = registered['conversation.chat.assistant-actions'];
+const turnUsage = (over) => ({
+  inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 0, cacheWriteTokens: 0,
+  totalTokens: 1_100_000, routes: [{ provider: 'deepseek', model: 'deepseek-flash' }], ...over,
+});
+const tailOf = (messageId, over) => ({
+  time: new Date(2026, 10, 19, 10, 0, 0).getTime(), // 周四 10:00 高峰
+  tokenUsage: turnUsage(over),
+  closing: { finalNode: { messageId } },
+});
+const actionProps = (messageId, tail) => {
+  const turns = new Map();
+  turns.set(1, { data: new Map(tail === undefined || tail === null ? [] : [['turn-tail', tail]]) });
+  const snapshot = { timeline: { turns } };
+  return {
+    messageId,
+    useChat: (selector) => selector(snapshot),
+    useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { model: 'deepseek-flash' } } : undefined),
+  };
+};
+const turnText = (tree) => (tree === null || tree === undefined ? null : textOf(tree));
+
+// 1M×2 + 0.1M×8 = 2.00 + 0.80
+const peakTurn = TurnCost(actionProps('m1', tailOf('m1')));
+check('轮尾峰值 ¥2.80', turnText(peakTurn) === '本轮¥2.80', turnText(peakTurn));
+
+const offTurn = TurnCost(actionProps('m1', { ...tailOf('m1'), time: new Date(2026, 10, 19, 22, 0, 0).getTime() }));
+check('轮尾空闲 ¥1.40', turnText(offTurn) === '本轮¥1.40', turnText(offTurn));
+
+const holidayTurn = TurnCost(actionProps('m1', { ...tailOf('m1'), time: new Date(2026, 9, 1, 10, 0, 0).getTime() }));
+check('轮尾节假日按空闲 ¥1.40', turnText(holidayTurn) === '本轮¥1.40', turnText(holidayTurn));
+
+const cacheTurn = TurnCost(actionProps('m1', tailOf('m1', {
+  inputTokens: 0, outputTokens: 0, cacheReadTokens: 10_000_000, totalTokens: 10_000_000,
+})));
+// 10M×0.04 = 0.40
+check('轮尾只算缓存读 ¥0.40', turnText(cacheTurn) === '本轮¥0.40', turnText(cacheTurn));
+
+check('别的消息 id 不显示别人的钱', TurnCost(actionProps('m2', tailOf('m1'))) === null);
+check('没有这一轮时留白', TurnCost(actionProps('m1', null)) === null);
+check('usage 为空时不渲染', TurnCost(actionProps('m1', { time: Date.now(), closing: { finalNode: { messageId: 'm1' } } })) === null);
+check('全零 usage 不渲染', TurnCost(actionProps('m1', tailOf('m1', {
+  inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+}))) === null);
+
+let boomOk = false;
+try {
+  boomOk = TurnCost({
+    messageId: 'm1',
+    useChat: (selector) => selector({ timeline: { turns: new Map([[1, { data: { get() { throw new Error('boom') } } }]]) } }),
+  }) === null;
+} catch { boomOk = false }
+check('读取抛错时返回 null 而不是抛出', boomOk);
+
 // ---------- 5. 账本命中（走 fetch）与回退 ----------
 const makeInstance = (fetchImpl) => {
   const react = makeReact();
   let comp = null;
   let captured = null;
-  const sandbox = { window: { __ModuleLoader__: { load: (d) => { captured = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map };
+  const sandbox = { window: { __ModuleLoader__: { load: (d) => { captured = d } } }, Date: MockDate, console, Symbol, Math, String, Number, Object, Array, JSON, Set, Map, WeakMap };
   sandbox.globalThis = sandbox;
   if (fetchImpl) sandbox.fetch = fetchImpl;
   new vm.Script(code, { filename: file }).runInNewContext(sandbox);
