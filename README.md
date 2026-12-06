@@ -1,51 +1,60 @@
 # DSH Plugins
 
-DeepSeek Harness（DSH）桌面版的插件合集。全部是在实际使用里长出来的，不是示例工程。
+Plugins for the DeepSeek Harness (DSH) desktop app. Every one of them grew out of daily use rather
+than being written as a sample project.
 
-## 插件
+## Plugins
 
-| 插件 | 形态 | 作用 |
+| Plugin | Kind | What it does |
 | --- | --- | --- |
-| `cost-meter` | 客户端 | 输入框下方的 `¥` 药丸：按峰谷价估算当前会话花费，点开看三档明细 |
-| `reload-ui` | 客户端 | 侧栏底部的「重新加载界面」按钮，只重载渲染进程 |
-| `tool-stats` | Host 工具 | `tool_stats`：跨会话统计工具调用；`tool_stats_report`：写一份 HTML 报告 |
-| `prompt-refiner` | Host 工具 | `refine_prompt` / `apply_refinements`：把用户的草稿锚定式改写，逐条确认后才应用 |
-| `prompt-brief` | Host 工具 | `brief_task` / `compose_prompt`：先出 2–4 个方案，用户选完再生成最终提示词 |
-| `github-sentinel` | Host | 审查 `mcp__github__*` 的返回内容，命中提示注入特征就整条扣下 |
-| `github-mcp` | 配置包 | 托管 GitHub MCP 的连接配置，只读，PAT 由使用者自己填 |
-| `approval-explainer` | 客户端 | 审批弹窗里的步骤面板，把命令拆成人话（默认未安装） |
+| `cost-meter` | client | A `¥` pill under the composer: what the current session has cost, split into the three tariffs, plus each reply's actual per-turn spend in its action row |
+| `reload-ui` | client | The "reload UI" button at the bottom of the sidebar; reboots the renderer only |
+| `tool-stats` | host tool | `tool_stats` counts tool calls across sessions; `tool_stats_report` writes an HTML report |
+| `prompt-refiner` | host tool | `refine_prompt` / `apply_refinements`: anchored rewrites of a draft, applied one approved change at a time |
+| `prompt-brief` | host tool | `brief_task` / `compose_prompt`: propose 2–4 plans first, write the final prompt once the user has chosen |
+| `github-sentinel` | host | Inspects `mcp__github__*` results and withholds any response that matches a prompt-injection signature |
+| `github-mcp` | config bundle | Connection config for GitHub's hosted MCP server: read-only, lockdown, PAT supplied by the user |
+| `approval-explainer` | client | Steps panel inside the approval dialog that spells out what a command actually does (not installed by default) |
 
-## 安装
+## Installing
 
-插件是本地 bundle，用 DSH 的 `plugin_manager` 安装，target 传本目录下的绝对路径：
+A plugin is a local bundle. Install it with DSH's `plugin_manager`, passing the absolute path of the
+directory:
 
 ```
 plugin_manager { action: "install_bundle", target: "/abs/path/dsh-plugins/cost-meter" }
 ```
 
-- 替换已安装的插件必须先 `remove_bundle` 再 `install_bundle`，直接装会报 `already-installed`。
-- 客户端插件（带 `client.js` / `dsh.client` 段）装完要点一次侧栏的「重新加载界面」。
-- 交付判定看 `install_bundle` 返回的 `application: applied`，不要只看日志。
+- Replacing an installed plugin needs `remove_bundle` first. A second `install_bundle` on an
+  installed package fails with `already-installed`.
+- **After installing or editing a client plugin, quit the app completely and reopen it.** The "reload
+  UI" button only reboots the web side, and the host keeps serving the bundle it read at startup, so
+  a reload can still load the previous code. A full quit always reads the files from disk.
+- Trust the `application: applied` value in the `install_bundle` result rather than the log lines.
 
-## 包结构
+## Package layout
 
-每个插件都是同样的形状：
+Every plugin has the same shape:
 
 ```
 <name>/
-  package.json        包名 @local/<name>，dsh.bundle / dsh.client 段
-  cordis.patch.yml    往 profile 里插的配置
-  index.js            Host 侧代码（工具、生命周期）
-  client.js           客户端代码（仅 UI 插件）
-  locale/{en,zh}.json 文案
-  icon.svg            图标
+  package.json        name @local/<name>, plus the dsh.bundle / dsh.client sections
+  cordis.patch.yml    the rows this bundle inserts into the profile
+  index.js            host half (tools, lifecycle)
+  client.js           client half (UI plugins only)
+  locale/{en,zh}.json strings
+  icon.svg            icon
 ```
 
-## 注意
+## Caveats
 
-- 客户端 bundle 写坏会让整个应用启动失败（不是少一个面板）。改完先做四层检查：编译 → 顶层执行 → `factory()` → 组件渲染。
-- 「重新加载界面」等于一次完整的 web boot；文件改回去之后 Host 可能还缓存旧 bundle，需要完全退出应用再开。
-- 插件里不要写死密钥。需要 token 时放到 profile 的补丁文件里，不要放进这个仓库。
+- A broken client bundle makes the whole app fail to boot, not just lose a panel. Run the four checks
+  before installing: compile → top-level execution → `factory()` → component render.
+- "Reload UI" is a full web boot of the renderer, but it does not reset the host: after reverting a
+  file the host may still hold the cached bundle, which is why a full quit and reopen is the reliable
+  path.
+- Never hardcode secrets in a plugin. Tokens belong in the profile patch file, which stays outside
+  this repository.
 
 ## License
 
