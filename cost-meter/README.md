@@ -1,60 +1,106 @@
-# cost-meter（会话费用）
+# cost-meter — session spend
 
-聊天输入框下方那个 `¥` 药丸：显示**当前会话到目前为止花了多少钱**，点开是三档价格面板。
+A `¥` pill under the composer shows **what the current session has cost so far**; click it for the
+three-tariff breakdown. Each assistant reply also carries its own per-turn price inside the action
+row.
 
-## 计价口径
+## Tariffs
 
-价格表按官方文档（`deepseek-flash` / DeepSeek-V4.1-Flash-1017，每百万 token）：
+Per 1M tokens, from the official pricing page for `deepseek-flash` (DeepSeek-V4.1-Flash-1017):
 
-| | 缓存命中 | 未命中输入 | 输出 |
+| | cache hit | uncached input | output |
 |---|---|---|---|
-| 高峰 | 0.04 | 2 | 8 |
-| 空闲 | 0.02 | 1 | 4 |
+| peak | 0.04 | 2 | 8 |
+| off-peak | 0.02 | 1 | 4 |
 
-- 高峰 = 北京时间工作日 9:00–12:00、14:00–18:00
-- **法定节假日**全天按空闲，**调休补班的周末**按工作日算（内置 2026 年国务院安排：33 天放假 + 6 天补班）
-- 缓存写入不计费（按官方口径为 0）
+- Peak = Beijing time, weekdays 09:00–12:00 and 14:00–18:00
+- **Public holidays** are billed off-peak all day; **make-up workdays** (调休补班) on a weekend are
+  billed as weekdays. The 2026 State Council calendar is built in: 33 days off, 6 make-up days.
+- Cache writes are not billed (0 by the official tariff).
 
-## 「实际」是怎么算的
+## How "actual" is computed
 
-分两种情况，优先用真实的：
+Two paths, the accurate one first.
 
-**1. 回看旧会话 —— 用本机账本（准）**
+**1. Revisiting an old session — the local ledger (exact)**
 
-cost-report 服务已经把每个会话按「每条消息的真实发生时段」算好了。面板打开时会去
-`http://127.0.0.1:8788/api/sessions.json` 取这份账本，用「缓存读 + 输出」两个 token 数
-精确匹配到同一个会话，三档金额和分项都直接引用。
+The `cost-report` service has already billed every session per message at the window that message
+actually happened in. When the panel opens it reads `http://127.0.0.1:8788/api/sessions.json` and
+matches the session by its exact (cache read + output) token pair, then quotes the recorded totals
+and parts.
 
-匹配是精确的：token 对不上（会话还在增长、或报告还没刷新）就不认，宁可退回估算。
-请求失败、服务没开、CSP 拦截，都静默退回下面的估算路径。
+The match is exact on purpose: if the tokens do not line up (session still growing, report not
+refreshed) it refuses the row and falls back to the estimate below. Request failure, service down
+and CSP blocks all degrade silently.
 
-**2. 新会话 / 匹配不上 —— 本地分段估算**
+**2. New session / no match — local segmentation**
 
-运行时给的 `tokenUsage` 只有累计值，没有每条消息的时间。插件在每次渲染时记录**累计值的增量**和当时的时刻：
+The runtime's `tokenUsage` is cumulative and carries no per-message time. On every render the plugin
+records the **delta** of the counters together with the instant it was seen:
 
-- 每增加一批 token，就按**那一刻**的峰谷价记一笔
-- 合计 = 所有增量分别计价后相加，而不是「总量 × 当前单价」
+- every batch of tokens is billed at the peak/off-peak rate of **that instant**
+- the total is the sum of the priced deltas, not "volume × current rate"
 
-从 0 开始的新会话，这条路径是准的；打开一个已经在跑的旧会话且账本拿不到时，
-历史只能按面板打开那一刻的档位折算——面板底部会显示是哪一种，别混。
+For a session that started from zero this path is exact. For an already-running session without the
+ledger, history can only be priced at the tariff in force when the panel opened — the panel footer
+says which path produced the number.
 
-依赖：本机 `cost-report` 服务在跑（LaunchAgent，默认 8788）。没跑就只是退化成估算。
+Requires the local `cost-report` service (LaunchAgent, port 8788). Without it the panel just
+degrades to the estimate.
 
-面板里的「高峰 / 空闲」两档是**整份按单一价**的对比值，不参与累计。
+The "peak" / "off-peak" tabs apply one rate to the whole session; they are comparison figures and do
+not feed the accumulated total.
 
-## 改完怎么验
+## Per-turn price on every reply
 
-客户端 bundle 坏掉会让应用直接打不开，所以必须四层测试全绿：
+The action row under each assistant reply gains one more item, **between the branch icon and the
+usage pill**:
+
+```
+copy  like  dislike  branch   this turn ¥0.0234   usage 6.3M tok   18:43
+```
+
+Hovering it shows that turn's input / cache read / output counts and whether it was billed at peak or
+off-peak.
+
+- **Slot**: registered on `conversation.chat.assistant-actions`. The host passes entries as
+  `extraActions` of the shipped icon row, so the chip appears and fades with that row. In the DOM it
+  lands after the copy button; the visual position comes from two flex `order` rules — icons stay
+  0, the chip takes 1, the shipped usage+clock wrapper takes 2 — both scoped with
+  `:has(> .dsh-cm-turn)` so no other row is affected.
+- **Data**: the runtime already folds each turn's `tokenUsage` (uncached input, cache read, cache
+  write, output) onto the turn's `turn-tail` entry. The slot only hands over a `messageId`, so the
+  plugin resolves it back to its turn through the `useChat` snapshot — the same path the shipped
+  `forkAt` uses to find a message id. No request to 8788 and no wait for a report.
+- **Pricing**: the whole turn is billed at the tariff in force at `turn-tail.time` (the instant the
+  turn settled). A turn that straddles 12:00 or 18:00 bills the requests before the boundary at the
+  end-of-turn tariff; the error is confined to those few requests.
+- **Model**: the last model in that turn's `routes`, falling back to the session's current selection.
+- **Degradation**: a missing `turn-tail`, zero usage, or a host build whose fields no longer line up
+  renders **nothing** instead of throwing. The component body is wrapped in try/catch — an exception
+  thrown from a slot takes the whole conversation view down.
+
+## Verifying a change
+
+A broken client bundle stops the app from booting, so the four-layer suite must be green:
 
 ```bash
 node selftest.cjs
 ```
 
-覆盖：vm 编译 → 顶层执行 → factory() → 组件渲染，并验证跨峰谷分段计费（¥3.00）、全高峰（¥4.00）、全空闲（¥2.00）、国庆按空闲（¥1.00）、调休补班按高峰（¥2.00）。
+It covers vm compile → top-level execution → `factory()` → component render, plus cross-tariff
+segmentation (¥3.00), all-peak (¥4.00), all-off-peak (¥2.00), National Day billed off-peak (¥1.00)
+and a make-up workday billed at peak (¥2.00).
 
-## 生效方式
+The action-row chip adds 9 more: peak ¥2.80, off-peak ¥1.40, holiday ¥1.40, cache-read only ¥0.40,
+another message id never borrows a neighbour's cost, a missing turn renders nothing, empty usage,
+all-zero usage, and a throwing `data.get` returning null instead of raising. 33 checks in total.
 
-profile 里是软链（`~/.dsh/profiles/desktop/node_modules/@local/cost-meter` → 本目录），改完文件本身就是新版本。但 Host 会缓存启动时读到的 bundle：
+## Applying it
 
-- 改动后**完全退出应用再打开**最稳
-- 「重新加载界面」只是重新 boot web，Host 侧的旧 bundle 可能还在内存里，不一定读到新文件
+The profile links this directory
+(`~/.dsh/profiles/desktop/node_modules/@local/cost-meter` → here), so editing the files is the new
+version. The host however caches the bundle it read at startup:
+
+- fully quit and reopen the app after a change — that always works
+- "reload UI" only reboots the web side; the host may still hold the old bundle in memory
