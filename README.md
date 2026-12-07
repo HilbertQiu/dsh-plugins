@@ -5,16 +5,16 @@ than being written as a sample project.
 
 ## Plugins
 
-| Plugin | Kind | What it does |
-| --- | --- | --- |
-| `cost-meter` | client | A `¥` pill under the composer: what the current session has cost, split into the three tariffs, plus each reply's actual per-turn spend in its action row |
-| `reload-ui` | client | The "reload UI" button at the bottom of the sidebar; reboots the renderer only |
-| `tool-stats` | host tool | `tool_stats` counts tool calls across sessions; `tool_stats_report` writes an HTML report |
-| `prompt-refiner` | host tool | `refine_prompt` / `apply_refinements`: anchored rewrites of a draft, applied one approved change at a time |
-| `prompt-brief` | host tool | `brief_task` / `compose_prompt`: propose 2–4 plans first, write the final prompt once the user has chosen |
-| `github-sentinel` | host | Inspects `mcp__github__*` results and withholds any response that matches a prompt-injection signature |
-| `github-mcp` | config bundle | Connection config for GitHub's hosted MCP server: read-only, lockdown, PAT supplied by the user |
-| `approval-explainer` | client | Steps panel inside the approval dialog that spells out what a command actually does (not installed by default) |
+| Plugin | Kind | What it does | Docs |
+| --- | --- | --- | --- |
+| `cost-meter` | client | A `¥` pill under the composer: what the current session has cost, split into the three tariffs, plus each reply's actual per-turn spend in its action row | [README](cost-meter/README.md) |
+| `reload-ui` | client | The "reload UI" button at the bottom of the sidebar; reboots the renderer only | [README](reload-ui/README.md) |
+| `tool-stats` | host tool | `tool_stats` counts tool calls across sessions; `tool_stats_report` writes an HTML report | [README](tool-stats/README.md) |
+| `prompt-refiner` | host tool | `refine_prompt` / `apply_refinements`: anchored rewrites of a draft, applied one approved change at a time | [README](prompt-refiner/README.md) |
+| `prompt-brief` | host tool | `brief_task` / `compose_prompt`: propose 2–4 plans first, write the final prompt once the user has chosen | [README](prompt-brief/README.md) |
+| `github-sentinel` | host | Inspects `mcp__github__*` results and withholds any response that matches a prompt-injection signature | [README](github-sentinel/README.md) |
+| `github-mcp` | config bundle | Connection config for GitHub's hosted MCP server: read-only, lockdown, PAT supplied by the user | [README](github-mcp/README.md) |
+| `approval-explainer` | client | Steps panel inside the approval dialog that spells out what a command actually does (not installed by default) | [README](approval-explainer/README.md) |
 
 ## Installing
 
